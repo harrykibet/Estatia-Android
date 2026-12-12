@@ -168,6 +168,9 @@ internal class AwsAuthService @Inject constructor(
 
     override suspend fun createOrUpdateUserProfile(userId: String, user: UserEntityModel): AppResult<Unit> = AppResult.Success(Unit)
     override suspend fun signInWithGoogle(idToken: String): AppResult<NetworkUserEntity> = AppResult.Error(AuthException.Unknown(Exception("Use signInInteractive for AWS Social Auth")))
+    override suspend fun linkGoogleAccount(idToken: String): AppResult<NetworkUserEntity> =
+        AppResult.Error(AuthException.OperationNotAllowed)
+
     override fun startPhoneNumberVerification(phoneNumber: String, activity: Activity): Flow<PhoneVerificationState> = flowOf(PhoneVerificationState.Idle)
     override suspend fun verifyPhoneCode(verificationId: String, code: String): AppResult<Unit> = AppResult.Success(Unit)
     override suspend fun resendVerificationCode(phoneNumber: String, activity: Activity): AppResult<String> = AppResult.Success("")
