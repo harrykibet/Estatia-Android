@@ -74,13 +74,11 @@ fun SettingsScreen(
     ),
 ) {
     val settingsUiState by viewModel.settingsUiState.collectAsStateWithLifecycle()
-    val googleLinkState by viewModel.googleAccountLinkUiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     SettingsScreen(
         settingsUiState = settingsUiState,
-        googleAccountLinkUiState = googleLinkState,
         onBackClick = onBackClick,
         onLogoutClick = onLogoutClick,
         onLinkGoogleClick = {
@@ -107,13 +105,15 @@ fun SettingsScreen(
 @Composable
 internal fun SettingsScreen(
     settingsUiState: SettingsUiState,
-    googleAccountLinkUiState: GoogleAccountLinkUiState = GoogleAccountLinkUiState(),
     onBackClick: () -> Unit,
     onLogoutClick: () -> Unit,
     onLinkGoogleClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val uriHandler = LocalUriHandler.current
+    val googleAccountLinkUiState =
+        (settingsUiState as? SettingsUiState.Success)?.googleAccountLink
+            ?: GoogleAccountLinkUiState()
 
     Scaffold(
         modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
@@ -173,43 +173,45 @@ internal fun SettingsScreen(
                 onClick = { uriHandler.openUri(FEEDBACK_URL) },
             )
 
-            SettingsSectionTitle(text = "Account")
-            if (googleAccountLinkUiState.isLinked) {
-                EstatiaText(
-                    text = "Google account linked to this Estatia account",
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            } else {
-                Button(
-                    onClick = onLinkGoogleClick,
-                    enabled = !googleAccountLinkUiState.isLinking,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 8.dp),
-                ) {
-                    if (googleAccountLinkUiState.isLinking) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
-                        Text("Link Google account")
+            if (settingsUiState is SettingsUiState.Success) {
+                SettingsSectionTitle(text = "Account")
+                if (googleAccountLinkUiState.isLinked) {
+                    EstatiaText(
+                        text = "Google account linked to this Estatia account",
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                } else {
+                    Button(
+                        onClick = onLinkGoogleClick,
+                        enabled = !googleAccountLinkUiState.isLinking,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 8.dp),
+                    ) {
+                        if (googleAccountLinkUiState.isLinking) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Text("Link Google account")
+                        }
                     }
                 }
-            }
 
-            googleAccountLinkUiState.message?.let { message ->
-                Text(
-                    text = message,
-                    color = if (googleAccountLinkUiState.isError) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
-                )
+                googleAccountLinkUiState.message?.let { message ->
+                    Text(
+                        text = message,
+                        color = if (googleAccountLinkUiState.isError) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                    )
+                }
             }
 
             SettingsNavigationRow(
