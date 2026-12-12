@@ -9,22 +9,19 @@ import com.estatia.realestate.apps.core.common.exceptions.AuthException
 import com.estatia.realestate.apps.core.common.exceptions.getOrNull
 import com.estatia.realestate.apps.core.domain.repository.IUserRepository
 import com.estatia.realestate.apps.core.domain.security.IAuthRepository
-import com.estatia.realestate.apps.feature.settings.SettingsUiState.Loading
-import com.estatia.realestate.apps.feature.settings.SettingsUiState.Success
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted.Companion.WhileSubscribed
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * ViewModel for settings and explicitly linking sign-in providers.
+ *
+ * Exactly one StateFlow owns persistent screen state. Account-link progress,
+ * provider status, errors, and the settings content are fields of that state.
  */
 @ViewModelMarker
 @HiltViewModel
@@ -32,38 +29,44 @@ class SettingsViewModel @Inject constructor(
     private val userDataRepository: IUserRepository,
     private val authRepository: IAuthRepository,
 ) : ViewModel() {
-    val settingsUiState: StateFlow<SettingsUiState> =
-        userDataRepository.userData
-            .map {
-                Success(
-                    settings = UserEditableSettings(),
-                )
-            }
-            .stateIn(
-                scope = viewModelScope,
-                started = WhileSubscribed(5.seconds.inWholeMilliseconds),
-                initialValue = Loading,
-            )
-
-    private val _googleAccountLinkUiState = MutableStateFlow(
-        GoogleAccountLinkUiState(
-            isLinked = authRepository.getCurrentUser()
-                .getOrNull()
-                ?.providerIds
-                ?.contains(GOOGLE_PROVIDER_ID) == true,
-        ),
+    private val initialGoogleAccountLinkState = GoogleAccountLinkUiState(
+        isLinked = authRepository.getCurrentUser()
+            .getOrNull()
+            ?.providerIds
+            ?.contains(GOOGLE_PROVIDER_ID) == true,
     )
-    val googleAccountLinkUiState: StateFlow<GoogleAccountLinkUiState> =
-        _googleAccountLinkUiState.asStateFlow()
+
+    private val _settingsUiState = MutableStateFlow<SettingsUiState>(
+        SettingsUiState.Loading,
+    )
+    val settingsUiState = _settingsUiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            userDataRepository.userData.collect {
+                _settingsUiState.update { currentState ->
+                    val linkState = (currentState as? SettingsUiState.Success)
+                        ?.googleAccountLink
+                        ?: initialGoogleAccountLinkState
+                    SettingsUiState.Success(
+                        settings = UserEditableSettings(),
+                        googleAccountLink = linkState,
+                    )
+                }
+            }
+        }
+    }
 
     /**
      * Links the supplied Google ID token to the current Firebase user.
      * The remote adapter uses linkWithCredential and verifies UID continuity.
      */
     fun linkGoogleAccount(idToken: String) {
-        if (_googleAccountLinkUiState.value.isLinking ||
-            _googleAccountLinkUiState.value.isLinked
-        ) {
+        val linkState = (_settingsUiState.value as? SettingsUiState.Success)
+            ?.googleAccountLink
+            ?: return
+
+        if (linkState.isLinking || linkState.isLinked) {
             return
         }
 
@@ -73,14 +76,14 @@ class SettingsViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            _googleAccountLinkUiState.update {
+            updateGoogleAccountLinkState {
                 it.copy(isLinking = true, message = null, isError = false)
             }
 
             when (val result = authRepository.linkGoogleAccount(idToken)) {
                 is AppResult.Success -> {
                     val linked = result.data.providerIds.contains(GOOGLE_PROVIDER_ID)
-                    _googleAccountLinkUiState.update {
+                    updateGoogleAccountLinkState {
                         it.copy(
                             isLinked = linked,
                             isLinking = false,
@@ -95,7 +98,7 @@ class SettingsViewModel @Inject constructor(
                 }
 
                 is AppResult.Error -> {
-                    _googleAccountLinkUiState.update {
+                    updateGoogleAccountLinkState {
                         it.copy(
                             isLinking = false,
                             message = linkFailureMessage(result.exception),
@@ -109,12 +112,26 @@ class SettingsViewModel @Inject constructor(
 
     /** Reports a credential-picker failure without exposing provider diagnostics. */
     fun onGoogleCredentialRequestFailed() {
-        _googleAccountLinkUiState.update {
+        updateGoogleAccountLinkState {
             it.copy(
                 isLinking = false,
                 message = "Google sign-in could not be completed. No account changes were made.",
                 isError = true,
             )
+        }
+    }
+
+    private fun updateGoogleAccountLinkState(
+        transform: (GoogleAccountLinkUiState) -> GoogleAccountLinkUiState,
+    ) {
+        _settingsUiState.update { currentState ->
+            if (currentState is SettingsUiState.Success) {
+                currentState.copy(
+                    googleAccountLink = transform(currentState.googleAccountLink),
+                )
+            } else {
+                currentState
+            }
         }
     }
 
@@ -141,7 +158,11 @@ data class UserEditableSettings(val placeholder: String = "")
 @UiState
 sealed interface SettingsUiState {
     data object Loading : SettingsUiState
-    data class Success(val settings: UserEditableSettings) : SettingsUiState
+
+    data class Success(
+        val settings: UserEditableSettings,
+        val googleAccountLink: GoogleAccountLinkUiState = GoogleAccountLinkUiState(),
+    ) : SettingsUiState
 }
 
 @UiState
