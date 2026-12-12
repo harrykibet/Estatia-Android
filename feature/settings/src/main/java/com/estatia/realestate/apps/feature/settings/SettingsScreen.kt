@@ -249,8 +249,9 @@ private suspend fun requestGoogleIdToken(context: Context): String {
         .credential
 
     val googleCredential = credential as? CustomCredential
+        ?: error("Google did not return a supported ID token credential.")
     check(
-        googleCredential?.type ==
+        googleCredential.type ==
             GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL,
     ) {
         "Google did not return a supported ID token credential."
