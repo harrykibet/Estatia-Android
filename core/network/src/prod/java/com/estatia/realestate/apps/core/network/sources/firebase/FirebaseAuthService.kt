@@ -168,9 +168,9 @@ internal class FirebaseAuthService @Inject constructor(
     override suspend fun linkGoogleAccount(
         idToken: String
     ): AppResult<NetworkUserEntity> {
-        return networkClient.execute(RetryConfigs.AUTH) {
-            require(idToken.isNotBlank()) {
-                "Google ID token is required to link an account."
+        return networkClient.execute {
+            if (idToken.isBlank()) {
+                throw AuthException.InvalidCredentials
             }
 
             val currentUser = firebaseAuth.currentUser
@@ -195,7 +195,9 @@ internal class FirebaseAuthService @Inject constructor(
                 "Firebase did not report the Google provider as linked."
             }
 
-            syncAuthenticatedProfile(linkedUser)
+            // Linking changes Firebase provider metadata, not the Estatia profile.
+            // Avoid turning a successful credential link into a reported failure
+            // merely because the independent profile-sync callable is unavailable.
             FirebaseUserMapper.toEntity(linkedUser)
         }
     }
