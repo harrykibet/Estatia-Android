@@ -1,8 +1,15 @@
 package com.estatia.realestate.apps.feature.settings
 
-import com.estatia.realestate.apps.core.architecture.annotations.Ui.UiScreen
-
+import android.content.Context
 import android.content.res.Configuration
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,31 +29,38 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import com.estatia.realestate.apps.core.architecture.annotations.Ui.UiScreen
 import com.estatia.realestate.apps.core.designsystem.component.EstatiaBackground
 import com.estatia.realestate.apps.core.designsystem.component.EstatiaText
 import com.estatia.realestate.apps.core.designsystem.theme.EstatiaTheme
 import com.estatia.realestate.apps.core.ui.DevicePreviews
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @UiScreen
 @Composable
@@ -60,11 +74,31 @@ fun SettingsScreen(
     ),
 ) {
     val settingsUiState by viewModel.settingsUiState.collectAsStateWithLifecycle()
+    val googleLinkState by viewModel.googleAccountLinkUiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     SettingsScreen(
         settingsUiState = settingsUiState,
+        googleAccountLinkUiState = googleLinkState,
         onBackClick = onBackClick,
         onLogoutClick = onLogoutClick,
+        onLinkGoogleClick = {
+            scope.launch {
+                try {
+                    val idToken = requestGoogleIdToken(context)
+                    viewModel.linkGoogleAccount(idToken)
+                } catch (error: GetCredentialCancellationException) {
+                    // A user cancellation is not an authentication failure.
+                } catch (error: GetCredentialException) {
+                    viewModel.onGoogleCredentialRequestFailed()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    viewModel.onGoogleCredentialRequestFailed()
+                }
+            }
+        },
     )
 }
 
@@ -73,8 +107,10 @@ fun SettingsScreen(
 @Composable
 internal fun SettingsScreen(
     settingsUiState: SettingsUiState,
+    googleAccountLinkUiState: GoogleAccountLinkUiState = GoogleAccountLinkUiState(),
     onBackClick: () -> Unit,
     onLogoutClick: () -> Unit,
+    onLinkGoogleClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val uriHandler = LocalUriHandler.current
@@ -119,7 +155,7 @@ internal fun SettingsScreen(
                 }
 
                 is SettingsUiState.Success -> {
-                    // Content reserved for future non-theme settings
+                    // Content reserved for future non-theme settings.
                 }
             }
 
@@ -138,6 +174,44 @@ internal fun SettingsScreen(
             )
 
             SettingsSectionTitle(text = "Account")
+            if (googleAccountLinkUiState.isLinked) {
+                EstatiaText(
+                    text = "Google account linked to this Estatia account",
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            } else {
+                Button(
+                    onClick = onLinkGoogleClick,
+                    enabled = !googleAccountLinkUiState.isLinking,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 8.dp),
+                ) {
+                    if (googleAccountLinkUiState.isLinking) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Text("Link Google account")
+                    }
+                }
+            }
+
+            googleAccountLinkUiState.message?.let { message ->
+                Text(
+                    text = message,
+                    color = if (googleAccountLinkUiState.isError) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                )
+            }
+
             SettingsNavigationRow(
                 text = stringResource(R.string.feature_settings_logout),
                 onClick = onLogoutClick,
@@ -146,6 +220,43 @@ internal fun SettingsScreen(
             Spacer(modifier = Modifier.height(32.dp))
         }
     }
+}
+
+/**
+ * Obtains a Google ID token for linking. The token remains in memory only and is
+ * immediately passed to Firebase Auth's link-with-credential operation.
+ */
+private suspend fun requestGoogleIdToken(context: Context): String {
+    val clientIdResource = context.resources.getIdentifier(
+        "default_web_client_id",
+        "string",
+        context.packageName,
+    )
+    check(clientIdResource != 0) {
+        "Firebase configuration does not contain the default Google web client ID."
+    }
+
+    val option = GetGoogleIdOption.Builder()
+        .setFilterByAuthorizedAccounts(false)
+        .setServerClientId(context.getString(clientIdResource))
+        .setAutoSelectEnabled(false)
+        .build()
+    val request = GetCredentialRequest.Builder()
+        .addCredentialOption(option)
+        .build()
+    val credential = CredentialManager.create(context)
+        .getCredential(context, request)
+        .credential
+
+    val googleCredential = credential as? CustomCredential
+    check(
+        googleCredential?.type ==
+            GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL,
+    ) {
+        "Google did not return a supported ID token credential."
+    }
+
+    return GoogleIdTokenCredential.createFrom(googleCredential.data).idToken
 }
 
 @UiScreen
@@ -191,7 +302,6 @@ private fun SettingsNavigationRow(
 )
 @DevicePreviews
 @UiScreen
-@Composable
 fun SettingsScreenLightPreview() {
     EstatiaTheme {
         EstatiaBackground {
@@ -212,7 +322,6 @@ fun SettingsScreenLightPreview() {
 )
 @DevicePreviews
 @UiScreen
-@Composable
 fun SettingsScreenDarkPreview() {
     EstatiaTheme {
         EstatiaBackground {
