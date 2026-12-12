@@ -165,6 +165,43 @@ internal class FirebaseAuthService @Inject constructor(
         }
     }
 
+    override suspend fun linkGoogleAccount(
+        idToken: String
+    ): AppResult<NetworkUserEntity> {
+        return networkClient.execute(RetryConfigs.AUTH) {
+            require(idToken.isNotBlank()) {
+                "Google ID token is required to link an account."
+            }
+
+            val currentUser = firebaseAuth.currentUser
+                ?: throw AuthException.UserNotAuthenticated
+            val originalUid = currentUser.uid
+            val credential = GoogleAuthProvider.getCredential(idToken, null)
+
+            // Link to the existing Firebase user. Do not call signInWithCredential:
+            // that operation could replace the active user instead of linking.
+            val linkedUser = currentUser
+                .linkWithCredential(credential)
+                .await()
+                .user
+                ?: throw AuthException.SignInFailed
+
+            check(linkedUser.uid == originalUid) {
+                "Google account linking must preserve the current Firebase UID."
+            }
+            check(linkedUser.providerData.any { provider ->
+                provider.providerId == GoogleAuthProvider.PROVIDER_ID
+            }) {
+                "Firebase did not report the Google provider as linked."
+            }
+
+            syncAuthenticatedProfile(linkedUser)
+            FirebaseUserMapper.toEntity(linkedUser)
+        }
+    }
+
+
+
     override fun startPhoneNumberVerification(
         phoneNumber: String,
         activity: Activity
