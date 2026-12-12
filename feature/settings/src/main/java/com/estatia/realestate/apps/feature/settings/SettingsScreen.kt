@@ -305,6 +305,7 @@ private fun SettingsNavigationRow(
 )
 @DevicePreviews
 @UiScreen
+@Composable
 fun SettingsScreenLightPreview() {
     EstatiaTheme {
         EstatiaBackground {
@@ -325,6 +326,7 @@ fun SettingsScreenLightPreview() {
 )
 @DevicePreviews
 @UiScreen
+@Composable
 fun SettingsScreenDarkPreview() {
     EstatiaTheme {
         EstatiaBackground {
