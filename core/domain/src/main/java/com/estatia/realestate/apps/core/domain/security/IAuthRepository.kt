@@ -61,6 +61,14 @@ interface IAuthRepository {
     ): AppResult<AuthUserDomainModel>
 
     /**
+     * Links a Google credential to the currently authenticated Estatia account.
+     * The existing account ID must remain unchanged.
+     */
+    suspend fun linkGoogleAccount(
+        idToken: String
+    ): AppResult<AuthUserDomainModel>
+
+    /**
      * Updates the user's public profile data.
      */
     suspend fun createOrUpdateUserProfile(
