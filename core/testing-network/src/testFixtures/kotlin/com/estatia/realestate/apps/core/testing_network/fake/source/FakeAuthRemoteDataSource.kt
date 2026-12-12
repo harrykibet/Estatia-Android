@@ -44,7 +44,7 @@ class FakeAuthRemoteDataSource(
 
     override suspend fun signUpWithEmail(email: String, password: String): AppResult<NetworkUserEntity> {
         checkChaos("sign_up")
-        return simulateAuthSuccess(email)
+        return simulateAuthSuccess(email, "password")
     }
 
     override suspend fun signInWithEmail(email: String, password: String): AppResult<NetworkUserEntity> {
@@ -54,12 +54,26 @@ class FakeAuthRemoteDataSource(
 
     override suspend fun signInInteractive(activity: Activity): AppResult<NetworkUserEntity> {
         checkChaos("sign_in_interactive")
-        return simulateAuthSuccess("interactive-user@test.com")
+        return simulateAuthSuccess("interactive-user@test.com", "google.com")
     }
 
     override suspend fun signInWithGoogle(idToken: String): AppResult<NetworkUserEntity> {
         checkChaos("sign_in_google")
-        return simulateAuthSuccess("google-user@test.com")
+        return simulateAuthSuccess("google-user@test.com", "google.com")
+    }
+
+    override suspend fun linkGoogleAccount(idToken: String): AppResult<NetworkUserEntity> {
+        checkChaos("link_google")
+        if (idToken.isBlank()) {
+            return AppResult.Error(AuthException.InvalidCredentials)
+        }
+        val existingUser = currentUser
+            ?: return AppResult.Error(AuthException.UserNotAuthenticated)
+        val linkedUser = existingUser.copy(
+            providerIds = existingUser.providerIds + "google.com"
+        )
+        currentUser = linkedUser
+        return AppResult.Success(linkedUser)
     }
 
     override suspend fun createOrUpdateUserProfile(userId: String, user: UserEntityModel): AppResult<Unit> {
@@ -103,14 +117,15 @@ class FakeAuthRemoteDataSource(
         return AppResult.Success(Unit)
     }
 
-    private fun simulateAuthSuccess(email: String): AppResult<NetworkUserEntity> {
+    private fun simulateAuthSuccess(email: String, providerId: String): AppResult<NetworkUserEntity> {
         val user = NetworkUserEntity(
             userId = "user_123",
             displayName = "Test User",
             email = email,
             phoneNumber = null,
             photoUrl = null,
-            isEmailVerified = true
+            isEmailVerified = true,
+            providerIds = setOf(providerId)
         )
         currentUser = user
         _isAuthenticated.value = true

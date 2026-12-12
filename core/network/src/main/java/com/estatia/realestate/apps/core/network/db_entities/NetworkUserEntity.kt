@@ -1,4 +1,5 @@
 package com.estatia.realestate.apps.core.network.db_entities
+
 import com.estatia.realestate.apps.core.architecture.annotations.Data.EntityModel
 
 @EntityModel
@@ -8,5 +9,6 @@ data class NetworkUserEntity(
     val email: String?,
     val phoneNumber: String?,
     val photoUrl: String?,
-    val isEmailVerified: Boolean
+    val isEmailVerified: Boolean,
+    val providerIds: Set<String> = emptySet()
 )

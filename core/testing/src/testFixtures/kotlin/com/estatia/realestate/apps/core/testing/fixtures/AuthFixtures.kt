@@ -18,7 +18,8 @@ object AuthFixtures : FixtureContract<AuthUserDomainModel> {
             displayName = "Test User",
             isEmailVerified = true,
             phoneNumber = "+254700000000",
-            photoUrl = "https://example.com/photo.jpg"
+            photoUrl = "https://example.com/photo.jpg",
+            providerIds = setOf("password")
         )
     }
 
