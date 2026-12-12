@@ -106,6 +106,18 @@ internal class AuthRepository @Inject constructor(
             }
     }
 
+    override suspend fun linkGoogleAccount(
+        idToken: String,
+    ): AppResult<AuthUserDomainModel> {
+        return remoteDataSource.linkGoogleAccount(idToken)
+            .map { networkUser ->
+                metricsTracker.incrementCounter("auth.link.google.success")
+                NetworkUserMapper.fromEntity(networkUser)
+            }
+    }
+
+
+
     override suspend fun sendPasswordResetEmail(
         email: String,
     ): AppResult<Unit> {
