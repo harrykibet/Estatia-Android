@@ -3,6 +3,7 @@ package com.estatia.realestate.apps.core.network.sources
 import android.app.Activity
 import android.net.Uri
 import com.estatia.realestate.apps.core.common.exceptions.AppResult
+import com.estatia.realestate.apps.core.common.exceptions.AuthException
 import com.estatia.realestate.apps.core.common.interfaces.PhoneVerificationState
 import com.estatia.realestate.apps.core.network.db_entities.CommentEntityModel
 import com.estatia.realestate.apps.core.network.db_entities.NetworkUserEntity
