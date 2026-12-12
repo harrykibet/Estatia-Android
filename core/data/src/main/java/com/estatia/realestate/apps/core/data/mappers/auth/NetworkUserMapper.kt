@@ -6,18 +6,15 @@ import com.estatia.realestate.apps.core.architecture.annotations.Logic.Mapper
 
 @Mapper
 internal object NetworkUserMapper {
-
-    fun fromEntity(
-        user: NetworkUserEntity
-    ): AuthUserDomainModel {
-
+    fun fromEntity(user: NetworkUserEntity): AuthUserDomainModel {
         return AuthUserDomainModel(
             userId = user.userId,
             displayName = user.displayName,
             email = user.email,
             phoneNumber = user.phoneNumber,
             photoUrl = user.photoUrl,
-            isEmailVerified = user.isEmailVerified
+            isEmailVerified = user.isEmailVerified,
+            providerIds = user.providerIds
         )
     }
 }
