@@ -62,6 +62,20 @@ class FakeAuthRemoteDataSource(
         return simulateAuthSuccess("google-user@test.com")
     }
 
+    override suspend fun linkGoogleAccount(idToken: String): AppResult<NetworkUserEntity> {
+        checkChaos("link_google")
+        if (idToken.isBlank()) {
+            return AppResult.Error(AuthException.InvalidCredentials)
+        }
+        val existingUser = currentUser
+            ?: return AppResult.Error(AuthException.UserNotAuthenticated)
+        val linkedUser = existingUser.copy(
+            providerIds = existingUser.providerIds + "google.com"
+        )
+        currentUser = linkedUser
+        return AppResult.Success(linkedUser)
+    }
+
     override suspend fun createOrUpdateUserProfile(userId: String, user: UserEntityModel): AppResult<Unit> {
         checkChaos("create_profile")
         return AppResult.Success(Unit)
@@ -110,7 +124,8 @@ class FakeAuthRemoteDataSource(
             email = email,
             phoneNumber = null,
             photoUrl = null,
-            isEmailVerified = true
+            isEmailVerified = true,
+            providerIds = setOf("password")
         )
         currentUser = user
         _isAuthenticated.value = true
