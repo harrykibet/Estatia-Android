@@ -38,6 +38,29 @@ class FakeAuthRemoteDataSourceTest {
     }
 
     @Test
+    fun `linkGoogleAccount preserves the current UID and adds the provider`() = runTest {
+        val originalUser = dataSource.signInWithEmail("apple-user@privaterelay.example", "pass")
+            .getOrThrow()
+
+        val result = dataSource.linkGoogleAccount("google-id-token").getOrThrow()
+
+        assertEquals(originalUser.userId, result.userId)
+        assertTrue(result.providerIds.contains("password"))
+        assertTrue(result.providerIds.contains("google.com"))
+        assertEquals(result.userId, dataSource.getCurrentUserId().getOrThrow())
+    }
+
+    @Test
+    fun `linkGoogleAccount requires an existing signed-in user`() = runTest {
+        val result = dataSource.linkGoogleAccount("google-id-token")
+        assertTrue(result is AppResult.Error)
+        assertEquals(
+            AuthException.UserNotAuthenticated,
+            (result as AppResult.Error).exception
+        )
+    }
+
+    @Test
     fun `signOut clears authenticated state`() = runTest {
         dataSource.signInWithEmail("test@test.com", "pass")
 
