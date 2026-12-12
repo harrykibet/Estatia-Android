@@ -65,6 +65,15 @@ interface IAuthRemoteDataSource {
     ): AppResult<NetworkUserEntity>
 
     /**
+     * Links Google to the already authenticated Firebase user.
+     * This preserves the current Firebase UID; it must never sign in as a
+     * different user or merge accounts based on matching email addresses.
+     */
+    suspend fun linkGoogleAccount(
+        idToken: String
+    ): AppResult<NetworkUserEntity>
+
+    /**
      * Creates or updates the detailed user profile in the database.
      */
     suspend fun createOrUpdateUserProfile(
