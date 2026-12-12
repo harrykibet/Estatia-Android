@@ -69,6 +69,9 @@ class DemoAuthRemoteDataSource @Inject constructor() : IAuthRemoteDataSource {
     override suspend fun signInWithGoogle(idToken: String): AppResult<NetworkUserEntity> = 
         AppResult.Success(getNetworkUser())
 
+    override suspend fun linkGoogleAccount(idToken: String): AppResult<NetworkUserEntity> =
+        AppResult.Error(AuthException.OperationNotAllowed)
+
     override suspend fun createOrUpdateUserProfile(userId: String, user: UserEntityModel): AppResult<Unit> = AppResult.Success(Unit)
 
     override fun startPhoneNumberVerification(phoneNumber: String, activity: Activity): Flow<PhoneVerificationState> = 
